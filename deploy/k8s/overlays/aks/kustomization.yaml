@@ -1,0 +1,21 @@
+# Azure AKS: images from ACR, managed Azure Cache for Redis / Postgres Flexible Server / Event Hubs
+# (Kafka endpoint). Connection strings come from the `infergate-secrets` Secret created by the
+# deploy workflow from Key Vault, so the base Secret is dropped here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: infergate
+resources:
+  - ../../base
+  - ingress.yaml
+images:
+  - { name: infergate:dev, newName: REGISTRY.azurecr.io/infergate, newTag: latest }
+patches:
+  - target: { kind: Secret, name: infergate-secrets }
+    patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata: { name: infergate-secrets }
+  - target: { kind: Deployment, name: worker-stable }
+    patch: |
+      - { op: replace, path: /spec/replicas, value: 3 }

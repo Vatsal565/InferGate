@@ -1,0 +1,8 @@
+.venv
+.git
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.keys.json
+deploy
+infra

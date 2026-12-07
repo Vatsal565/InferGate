@@ -1,0 +1,47 @@
+# Build, push to ACR and deploy to AKS, then run a progressive canary rollout.
+# Needs (repo settings): AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID for OIDC login;
+# variables ACR_NAME, AKS_NAME, RESOURCE_GROUP; secret INFERGATE_SECRETS_ENV (REDIS_URL=..., POSTGRES_DSN=..., ...).
+name: deploy-aks
+on:
+  workflow_dispatch:
+    inputs:
+      track: { description: "stable or canary", default: canary, type: choice, options: [canary, stable] }
+
+permissions: { id-token: write, contents: read }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push image
+        run: az acr build -r "${{ vars.ACR_NAME }}" -t "infergate:${{ github.sha }}" -f docker/Dockerfile .
+      - uses: azure/aks-set-context@v4
+        with: { resource-group: "${{ vars.RESOURCE_GROUP }}", cluster-name: "${{ vars.AKS_NAME }}" }
+      - name: Connection secret
+        run: |
+          kubectl create namespace infergate --dry-run=client -o yaml | kubectl apply -f -
+          printf '%s\n' "${{ secrets.INFERGATE_SECRETS_ENV }}" > secrets.env
+          kubectl -n infergate create secret generic infergate-secrets --from-env-file=secrets.env \
+            --dry-run=client -o yaml | kubectl apply -f -
+          rm secrets.env
+      - name: Deploy
+        working-directory: deploy/k8s/overlays/aks
+        run: |
+          IMAGE="${{ vars.ACR_NAME }}.azurecr.io/infergate:${{ github.sha }}"
+          kustomize edit set image "infergate:dev=$IMAGE"
+          if [ "${{ inputs.track }}" = "canary" ]; then
+            # Only the canary Deployment moves to the new build; stable keeps serving.
+            kubectl apply -k .
+            kubectl -n infergate set image deploy/worker-canary worker="$IMAGE"
+            kubectl -n infergate rollout status deploy/worker-canary --timeout=300s
+          else
+            kubectl apply -k .
+            kubectl -n infergate rollout status deploy/worker-stable deploy/gateway --timeout=300s
+          fi

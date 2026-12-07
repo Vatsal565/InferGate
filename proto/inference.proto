@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package infergate.v1;
+
+// A model worker hosts one or more models behind a single gRPC endpoint.
+service ModelWorker {
+  rpc Infer(InferRequest) returns (InferResponse);
+  rpc InferStream(InferRequest) returns (stream InferChunk);
+  rpc Info(InfoRequest) returns (InfoResponse);
+}
+
+message InferRequest {
+  string model = 1;
+  string input = 2;
+  int32 max_tokens = 3;
+  map<string, string> params = 4;
+  string request_id = 5;
+}
+
+message InferResponse {
+  string output = 1;
+  int32 input_tokens = 2;
+  int32 output_tokens = 3;
+  string worker_version = 4;
+  double compute_ms = 5;
+}
+
+message InferChunk {
+  string token = 1;
+  bool done = 2;
+  int32 input_tokens = 3;
+  int32 output_tokens = 4;
+  string worker_version = 5;
+}
+
+message InfoRequest {}
+
+message InfoResponse {
+  string version = 1;
+  repeated string models = 2;
+  string backend = 3;
+}

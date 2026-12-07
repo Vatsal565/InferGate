@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: infergate-config }
+data:
+  MODEL_ROUTES: '{"text-gen":{"stable":"worker-stable:50051","canary":"worker-canary:50051"},"classify":{"stable":"worker-stable:50051","canary":"worker-canary:50051"}}'
+  MAX_INFLIGHT: "256"
+  QUEUE_TIMEOUT_S: "2"
+  UPSTREAM_TIMEOUT_S: "15"
+  USAGE_TOPIC: usage.events
+---
+# Connection strings and the key pepper. Overlays replace this (kind: dev values; AKS: from Key Vault).
+apiVersion: v1
+kind: Secret
+metadata: { name: infergate-secrets }
+type: Opaque
+stringData:
+  REDIS_URL: redis://redis:6379/0
+  POSTGRES_DSN: postgresql://infergate:infergate@postgres:5432/infergate
+  KAFKA_BOOTSTRAP: ""
+  CLICKHOUSE_URL: ""
+  KEY_PEPPER: change-me

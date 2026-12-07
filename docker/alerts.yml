@@ -1,0 +1,33 @@
+groups:
+  - name: infergate
+    rules:
+      - alert: GatewayHighErrorRate
+        expr: sum(rate(gateway_requests_total{status=~"5.."}[2m])) / clamp_min(sum(rate(gateway_requests_total[2m])), 1e-9) > 0.02
+        for: 2m
+        labels: { severity: page }
+        annotations: { summary: "More than 2% of gateway requests are failing" }
+      - alert: GatewayP95LatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(gateway_request_seconds_bucket{route="http"}[5m]))) > 0.5
+        for: 5m
+        labels: { severity: warn }
+        annotations: { summary: "HTTP p95 latency above 500 ms" }
+      - alert: CanaryWorseThanStable
+        expr: |
+          (sum(rate(gateway_upstream_total{version="canary",outcome!="ok"}[2m])) / clamp_min(sum(rate(gateway_upstream_total{version="canary"}[2m])), 1e-9))
+          > 0.05 + (sum(rate(gateway_upstream_total{version="stable",outcome!="ok"}[2m])) / clamp_min(sum(rate(gateway_upstream_total{version="stable"}[2m])), 1e-9))
+        for: 1m
+        labels: { severity: warn }
+        annotations: { summary: "Canary error rate is 5 points above stable: roll back" }
+      - alert: CircuitBreakerOpen
+        expr: max(gateway_breaker_state) == 2
+        for: 30s
+        labels: { severity: warn }
+        annotations: { summary: "A worker circuit breaker is open" }
+      - alert: UsageEventsDropped
+        expr: increase(gateway_usage_events_dropped_total[5m]) > 0
+        labels: { severity: warn }
+        annotations: { summary: "Usage events are not reaching Kafka (billing data gap)" }
+      - alert: RateLimiterFailingOpen
+        expr: increase(gateway_ratelimit_fail_open_total[5m]) > 0
+        labels: { severity: warn }
+        annotations: { summary: "Redis unreachable: rate limiting is failing open" }

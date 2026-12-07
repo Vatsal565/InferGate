@@ -1,0 +1,51 @@
+[project]
+name = "infergate"
+version = "0.1.0"
+description = "Low-latency multi-model inference API gateway: HTTP/WebSocket/gRPC, Redis rate limiting and priority queues, Kafka -> ClickHouse usage analytics, canary rollouts."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "grpcio>=1.66",
+  "grpcio-health-checking>=1.66",
+  "protobuf>=5.27",
+  "redis>=5.0",
+  "asyncpg>=0.29",
+  "aiokafka>=0.11",
+  "clickhouse-connect[async]>=0.8",
+  "prometheus-client>=0.20",
+  "opentelemetry-sdk>=1.27",
+  "opentelemetry-exporter-otlp-proto-grpc>=1.27",
+  "opentelemetry-instrumentation-fastapi>=0.48b0",
+  "opentelemetry-instrumentation-grpc>=0.48b0",
+  "openai>=1.40",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = [
+  "grpcio-tools>=1.66",
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "fakeredis[lua]>=2.24",
+  "websockets>=13",
+  "ruff>=0.6",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["infergate*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+extend-exclude = ["infergate/proto"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

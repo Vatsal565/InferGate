@@ -1,0 +1,67 @@
+# Two versions of the model worker. The gateway splits traffic between the two Services using the
+# Redis canary flag, so the rollout percentage is independent of replica counts.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: worker-stable }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: worker, track: stable } }
+  template:
+    metadata: { labels: { app: worker, track: stable } }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: worker
+          image: infergate:dev
+          command: ["python", "-m", "infergate.worker.server"]
+          env: [ { name: WORKER_VERSION, value: v1 } ]
+          ports: [ { name: grpc, containerPort: 50051 }, { name: metrics, containerPort: 9100 } ]
+          readinessProbe: { grpc: { port: 50051 }, periodSeconds: 5 }
+          livenessProbe: { grpc: { port: 50051 }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: worker-canary }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: worker, track: canary } }
+  template:
+    metadata: { labels: { app: worker, track: canary } }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: worker
+          image: infergate:dev
+          command: ["python", "-m", "infergate.worker.server"]
+          env: [ { name: WORKER_VERSION, value: v2-canary } ]
+          ports: [ { name: grpc, containerPort: 50051 }, { name: metrics, containerPort: 9100 } ]
+          readinessProbe: { grpc: { port: 50051 }, periodSeconds: 5 }
+          livenessProbe: { grpc: { port: 50051 }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+---
+# Headless Services: the gateway resolves every pod IP and gRPC balances across them
+# (a ClusterIP would pin each long-lived HTTP/2 channel to a single pod).
+apiVersion: v1
+kind: Service
+metadata: { name: worker-stable }
+spec:
+  clusterIP: None
+  selector: { app: worker, track: stable }
+  ports: [ { name: grpc, port: 50051, targetPort: grpc } ]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: worker-canary }
+spec:
+  clusterIP: None
+  selector: { app: worker, track: canary }
+  ports: [ { name: grpc, port: 50051, targetPort: grpc } ]

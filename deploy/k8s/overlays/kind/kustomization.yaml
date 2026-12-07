@@ -1,0 +1,10 @@
+# Local cluster: adds in-cluster Redis and Postgres (dev only) and uses the locally loaded image.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: infergate
+resources:
+  - ../../base
+  - datastores.yaml
+  - nodeport.yaml
+images:
+  - { name: infergate:dev, newName: infergate, newTag: dev }

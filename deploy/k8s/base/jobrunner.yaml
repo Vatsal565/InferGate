@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: jobrunner }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: jobrunner } }
+  template:
+    metadata: { labels: { app: jobrunner } }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: jobrunner
+          image: infergate:dev
+          command: ["python", "-m", "infergate.jobrunner.runner"]
+          envFrom: [ { configMapRef: { name: infergate-config } }, { secretRef: { name: infergate-secrets } } ]
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 256Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
